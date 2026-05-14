@@ -1,0 +1,176 @@
+#gmeet-transcriber-ui {
+  position: fixed;
+  bottom: 100px;
+  left: 20px;
+  width: 340px;
+  height: 400px;
+  max-height: 70vh;
+  background: rgba(20, 20, 20, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-family: 'Inter', 'Roboto', sans-serif;
+  z-index: 999999;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: opacity 0.3s ease;
+  resize: both;
+  min-width: 250px;
+  min-height: 200px;
+}
+
+#gmeet-transcriber-ui.minimized {
+  width: 60px;
+  height: 60px;
+  border-radius: 30px;
+  cursor: pointer;
+  justify-content: center;
+  align-items: center;
+}
+
+#gmeet-transcriber-ui.minimized .gt-content {
+  display: none;
+}
+
+.gt-header {
+  padding: 12px 16px;
+  background: rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: move;
+}
+
+.gt-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gt-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #ff4444;
+}
+
+.gt-status-dot.recording {
+  background-color: #00C851;
+  box-shadow: 0 0 8px #00C851;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.5; }
+  100% { opacity: 1; }
+}
+
+.gt-minimize-btn {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  font-size: 16px;
+  transition: color 0.2s;
+}
+
+.gt-minimize-btn:hover {
+  color: #fff;
+}
+
+.gt-content {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 53px);
+}
+
+.gt-transcript-box {
+  flex-grow: 1;
+  padding: 16px;
+  overflow-y: auto;
+  min-height: 200px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.gt-transcript-box::-webkit-scrollbar {
+  width: 6px;
+}
+
+.gt-transcript-box::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+}
+
+.gt-speaker {
+  font-weight: 600;
+  color: #4da6ff;
+  margin-top: 8px;
+  margin-bottom: 2px;
+}
+
+.gt-text {
+  margin-bottom: 4px;
+}
+
+.gt-controls {
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  gap: 10px;
+}
+
+.gt-btn {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.gt-btn-primary {
+  background: #4da6ff;
+  color: #000;
+}
+
+.gt-btn-primary:hover {
+  background: #3388ff;
+}
+
+.gt-btn-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.gt-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.gt-warning {
+  font-size: 11px;
+  color: #ffbb33;
+  text-align: center;
+  padding: 0 16px 12px;
+}
+
+.gt-icon-minimized {
+  font-size: 24px;
+  display: none;
+}
+
+#gmeet-transcriber-ui.minimized .gt-icon-minimized {
+  display: block;
+}

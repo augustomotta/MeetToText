@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Google Meet Transcriber (Free)",
+  "version": "1.0.0",
+  "description": "Transcreve reuniões do Google Meet extraindo legendas nativas. 100% gratuito e local.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "*://meet.google.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://meet.google.com/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_end"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Google Meet Transcriber"
+  }
+}
