@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Google Meet Transcriber - Histórico</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Histórico de Reuniões</h1>
+      <p>Suas transcrições salvas localmente e de forma segura.</p>
+    </header>
+    
+    <main>
+      <div id="loading" class="empty-state">Carregando transcrições...</div>
+      <div id="empty-state" class="empty-state" style="display: none;">
+        Nenhuma transcrição encontrada.
+      </div>
+      <div id="meetings-list" class="meetings-grid"></div>
+    </main>
+  </div>
+  
+  <script src="options.js"></script>
+</body>
+</html>

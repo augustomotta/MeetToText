@@ -4,6 +4,7 @@ let currentSpeaker = "Unknown";
 let currentTextBuffer = "";
 let lastUpdateTime = 0;
 let observer = null;
+let meetingId = null;
 
 // Helper to format time
 function getTimestamp() {
@@ -66,7 +67,7 @@ function injectUI() {
       <div class="gt-transcript-box" id="gt-transcript"></div>
       <div class="gt-controls">
         <button class="gt-btn gt-btn-primary" id="gt-toggle-btn">Start</button>
-        <button class="gt-btn gt-btn-secondary" id="gt-download-btn">Download</button>
+        <button class="gt-btn gt-btn-secondary" id="gt-download-btn">Histórico</button>
       </div>
     </div>
     <div class="gt-icon-minimized">📝</div>
@@ -133,6 +134,11 @@ function toggleRecording() {
     btn.style.background = '#ff4444';
     status.classList.add('recording');
     
+    // Inicia uma nova reunião se não houver
+    if (!meetingId) {
+        meetingId = Date.now().toString();
+    }
+    
     // Liga legendas e só depois inicia a observação
     autoEnableCaptions(() => {
       currentTextBuffer = ""; // Limpa lixos
@@ -147,37 +153,51 @@ function toggleRecording() {
   }
 }
 
-// Auto-save: Dispara um download real do arquivo .txt a cada 30 segundos
+// Salva o progresso a cada 5 segundos no chrome.storage.local silenciosamente
 setInterval(() => {
-  if (isRecording && (transcriptData.length > 0 || currentTextBuffer.trim() !== "")) {
-    downloadTranscript(true);
-  }
-}, 30000);
-
-// Salva o progresso a cada 10 segundos no navegador para não perder
-setInterval(() => {
-  if (isRecording && transcriptData.length > 0) {
-    localStorage.setItem('meet_transcriber_backup', JSON.stringify({
-      data: transcriptData,
-      date: new Date().toLocaleDateString()
-    }));
-  }
-}, 10000);
-
-// Tenta recuperar backup ao carregar
-function loadBackup() {
-  try {
-    const backup = localStorage.getItem('meet_transcriber_backup');
-    if (backup) {
-      const parsed = JSON.parse(backup);
-      if (parsed.date === new Date().toLocaleDateString()) {
-        transcriptData = parsed.data;
-        updateTranscriptUI();
-      } else {
-        localStorage.removeItem('meet_transcriber_backup');
-      }
+  if (isRecording && meetingId && (transcriptData.length > 0 || currentTextBuffer.trim() !== "")) {
+    let dataToSave = [...transcriptData];
+    if (currentTextBuffer.trim() !== "") {
+        dataToSave.push({
+            speaker: currentSpeaker,
+            text: currentTextBuffer.trim(),
+            timestamp: getTimestamp()
+        });
     }
-  } catch (e) {}
+
+    const meetingData = {
+        id: meetingId,
+        title: document.title || "Reunião do Meet",
+        date: new Date().toISOString(),
+        url: window.location.pathname,
+        transcript: dataToSave
+    };
+
+    chrome.storage.local.set({ [`meet_transcriber_${meetingId}`]: meetingData });
+  }
+}, 5000);
+
+function loadBackup() {
+  chrome.storage.local.get(null, (items) => {
+      let latest = null;
+      for (let k in items) {
+          if (k.startsWith('meet_transcriber_')) {
+              let m = items[k];
+              if (!latest || new Date(m.date) > new Date(latest.date)) {
+                  latest = m;
+              }
+          }
+      }
+      
+      // Restaura o backup apenas se for recente E a URL for a mesma (mesma reunião)
+      if (latest && (new Date() - new Date(latest.date)) < 2 * 60 * 60 * 1000) {
+          if (latest.url === window.location.pathname) {
+              meetingId = latest.id;
+              transcriptData = latest.transcript;
+              updateTranscriptUI();
+          }
+      }
+  });
 }
 
 function updateTranscriptUI() {
@@ -217,88 +237,127 @@ function getCaptionContainer() {
          document.querySelector('div[class*="a4cQT"]');
 }
 
+let pollTimeout = null;
+let lastProcessedBlockId = null;
+
 // Function to process mutations and extract text
 function processMutations(mutations) {
   if (!isRecording) return;
-  let newTextFound = false;
   
   const captionContainer = getCaptionContainer();
-  if (!captionContainer) return; // Só processa se o contêiner de legendas existir
+  if (!captionContainer) return;
 
-  mutations.forEach(mutation => {
-    // Verifica se a mutação ocorreu DENTRO do contêiner de legendas
-    if (!captionContainer.contains(mutation.target)) return;
-
-    if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-      mutation.addedNodes.forEach(node => {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          
-          // Busca imagens que possam ser os avatares de quem está falando
-          const imgs = node.querySelectorAll('img');
-          imgs.forEach(img => {
-             let possibleNameEl = img.parentElement?.nextElementSibling || img.parentElement?.parentElement?.nextElementSibling;
-             if (possibleNameEl && possibleNameEl.innerText && possibleNameEl.innerText.length < 50) {
-                 let name = possibleNameEl.innerText.trim();
-                 if (name && name !== currentSpeaker && !isMenuText(name)) {
-                     if (currentTextBuffer.trim() !== "") {
-                         transcriptData.push({
-                             speaker: currentSpeaker,
-                             text: currentTextBuffer.trim(),
-                             timestamp: getTimestamp()
-                         });
-                         currentTextBuffer = "";
-                     }
-                     currentSpeaker = name;
-                 }
-             }
-          });
-
-          if (node.tagName === 'SPAN' && node.innerText) {
-             let text = node.innerText.trim();
-             // Filtro anti-menu
-             if (isMenuText(text)) return;
-
-             if (text && !currentTextBuffer.endsWith(text) && text.length > 1) {
-                 if (text.startsWith(currentTextBuffer)) {
-                     currentTextBuffer = text;
-                 } else if (currentTextBuffer.startsWith(text)) {
-                     // Do nothing, old text
-                 } else {
-                     currentTextBuffer += " " + text;
-                 }
-                 newTextFound = true;
-                 lastUpdateTime = Date.now();
-             }
-          }
-        }
-      });
-    }
-    
-    if (mutation.type === 'characterData') {
-       let text = mutation.target.textContent.trim();
-       // Filtro anti-menu
-       if (isMenuText(text)) return;
-
-       if (text && text.length > 1) {
-           if (text.startsWith(currentTextBuffer)) {
-               currentTextBuffer = text;
-               newTextFound = true;
-               lastUpdateTime = Date.now();
-           } else if (!currentTextBuffer.includes(text)) {
-               currentTextBuffer += " " + text;
-               newTextFound = true;
-               lastUpdateTime = Date.now();
-           }
-       }
-    }
-  });
-
-  if (newTextFound) {
-    updateTranscriptUI();
-  }
+  if (pollTimeout) clearTimeout(pollTimeout);
+  pollTimeout = setTimeout(() => {
+      extractCaptionsState(captionContainer);
+  }, 250);
 }
 
-// A more robust scraper specific to Google Meet's DOM
+function extractCaptionsState(captionContainer) {
+    let rawText = captionContainer.innerText || "";
+    if (rawText.trim() === "") return;
+    
+    // Tenta encontrar avatares (img ou svg com classe de avatar do meet)
+    const avatars = captionContainer.querySelectorAll('img, svg');
+    let lastAvatar = avatars.length > 0 ? avatars[avatars.length - 1] : null;
+    
+    let activeSpeaker = currentSpeaker; 
+    // Removemos isMenuText do rawText inteiro pois se o Meet injetar o botão "language" no contêiner, ele travava tudo.
+    // Agora o filtro ocorre linha por linha.
+    let lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0 && !isMenuText(l));
+    if (lines.length === 0) return;
+    
+    // Extrai o nome do speaker com alta precisão
+    if (lastAvatar) {
+        let baseNode = lastAvatar.parentElement?.parentElement || lastAvatar.parentElement || lastAvatar;
+        let walker = document.createTreeWalker(baseNode, NodeFilter.SHOW_TEXT, null, false);
+        let textNode;
+        while (textNode = walker.nextNode()) {
+            let val = textNode.nodeValue.trim();
+            if (val.length > 0 && val.length < 40 && !isMenuText(val) && !/[.!?]$/.test(val)) {
+                activeSpeaker = val;
+                break;
+            }
+        }
+    } else {
+        // Fallback robusto caso não ache imagem: pega a última linha que pareça um nome
+        for (let i = lines.length - 1; i >= 0; i--) {
+            let line = lines[i];
+            if (line.length < 40 && !/[.!?]$/.test(line)) {
+                activeSpeaker = line;
+                break;
+            }
+        }
+    }
+    
+    if (isMenuText(activeSpeaker)) return;
+    
+    let speakerLineIndex = -1;
+    let activeText = "";
+    
+    // Busca a linha exata do locutor atual
+    for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i] === activeSpeaker) {
+            speakerLineIndex = i;
+            activeText = lines.slice(i + 1).join(' ');
+            break;
+        }
+    }
+    
+    // Fallback: se o nome e o texto grudaram na mesma linha
+    if (speakerLineIndex === -1) {
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (lines[i].startsWith(activeSpeaker)) {
+                speakerLineIndex = i;
+                activeText = lines[i].substring(activeSpeaker.length).trim();
+                if (i + 1 < lines.length) {
+                    activeText += " " + lines.slice(i + 1).join(' ');
+                }
+                break;
+            }
+        }
+    }
+    
+    if (speakerLineIndex === -1) {
+        activeText = lines[lines.length - 1]; 
+    }
+    
+    if (activeText.trim() === "") return;
+    
+    // Gera uma ID única para o bloco atual de fala para evitar gagueira ou truncamento
+    let currentBlockId;
+    if (lastAvatar) {
+        if (!lastAvatar.dataset.mtId) {
+            lastAvatar.dataset.mtId = Date.now().toString() + Math.random().toString();
+        }
+        currentBlockId = lastAvatar.dataset.mtId;
+    } else {
+        // Conta quantas vezes este speaker apareceu na tela para saber se é um bloco novo
+        let occurrenceCount = lines.filter(l => l === activeSpeaker || l.startsWith(activeSpeaker)).length;
+        currentBlockId = activeSpeaker + "_" + occurrenceCount;
+    }
+    
+    // Lógica de Salvar / Atualizar
+    if (currentBlockId !== lastProcessedBlockId) {
+        if (currentTextBuffer.trim() !== "") {
+             transcriptData.push({
+                 speaker: currentSpeaker,
+                 text: currentTextBuffer.trim(),
+                 timestamp: getTimestamp()
+             });
+        }
+        lastProcessedBlockId = currentBlockId;
+        currentSpeaker = activeSpeaker;
+        currentTextBuffer = activeText;
+    } else {
+        // Sobrescreve para matar a gagueira ("Oi som" -> "Oi, som teste.")
+        currentSpeaker = activeSpeaker;
+        currentTextBuffer = activeText;
+    }
+    
+    updateTranscriptUI();
+}
+
 function startObserving() {
   if (observer) observer.disconnect();
   
@@ -312,65 +371,13 @@ function startObserving() {
     subtree: true,
     characterData: true
   });
-  
-  window.transcriberInterval = setInterval(pollCaptions, 1000);
-}
-
-let lastPolledText = "";
-
-function pollCaptions() {
-    if (!isRecording) return;
-    
-    const captionContainer = getCaptionContainer();
-                             
-    if (captionContainer) {
-        let textFound = false;
-        let rawText = captionContainer.innerText || "";
-        
-        // Filtro agressivo para evitar capturar menus de configuração do Meet
-        if (isMenuText(rawText)) {
-            return;
-        }
-        
-        if (rawText && rawText !== lastPolledText) {
-            let lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-            
-            if (lines.length >= 2) {
-                let possibleSpeaker = lines[0];
-                let possibleText = lines.slice(1).join(' ');
-                
-                // Evita capturar botões ou menus perdidos no meio (se for muito curto não é fala)
-                if (possibleSpeaker !== currentSpeaker && !isMenuText(possibleSpeaker)) {
-                    if (currentTextBuffer.trim() !== "") {
-                         transcriptData.push({
-                             speaker: currentSpeaker,
-                             text: currentTextBuffer.trim(),
-                             timestamp: getTimestamp()
-                         });
-                    }
-                    currentSpeaker = possibleSpeaker;
-                    currentTextBuffer = possibleText;
-                } else {
-                    currentTextBuffer = possibleText;
-                }
-                textFound = true;
-            }
-            
-            lastPolledText = rawText;
-            updateTranscriptUI();
-        }
-    }
 }
 
 function stopObserving() {
   if (observer) {
     observer.disconnect();
   }
-  if (window.transcriberInterval) {
-    clearInterval(window.transcriberInterval);
-  }
   
-  // Push the final buffer
   if (currentTextBuffer.trim() !== "") {
      transcriptData.push({
          speaker: currentSpeaker,
@@ -382,14 +389,9 @@ function stopObserving() {
   }
 }
 
-function downloadTranscript(isAutoSave = false) {
-  if (transcriptData.length === 0 && currentTextBuffer.trim() === "") {
-    if (isAutoSave !== true) alert("Nenhuma transcrição para baixar.");
-    return;
-  }
-  
-  // Se for clique manual (botão Download), fecha o buffer atual
-  if (isAutoSave !== true && currentTextBuffer.trim() !== "") {
+function downloadTranscript() {
+  // Salva o estado atual antes de abrir a página
+  if (currentTextBuffer.trim() !== "") {
      transcriptData.push({
          speaker: currentSpeaker,
          text: currentTextBuffer.trim(),
@@ -398,35 +400,25 @@ function downloadTranscript(isAutoSave = false) {
      currentTextBuffer = "";
      updateTranscriptUI();
   }
+  
+  if (meetingId && transcriptData.length > 0) {
+      const meetingData = {
+          id: meetingId,
+          title: document.title || "Reunião do Meet",
+          date: new Date().toISOString(),
+          url: window.location.pathname,
+          transcript: transcriptData
+      };
+      chrome.storage.local.set({ [`meet_transcriber_${meetingId}`]: meetingData });
+  }
 
-  let textContent = "Google Meet Transcript\n";
-  textContent += "Gerado por Google Meet Transcriber (Free)\n";
-  textContent += "Data: " + new Date().toLocaleDateString() + "\n\n";
-
-  transcriptData.forEach(item => {
-    textContent += `[${item.timestamp}] ${item.speaker}:\n${item.text}\n\n`;
+  // Abre a página de opções para visualizar e baixar
+  chrome.runtime.sendMessage({ action: "openOptionsPage" }, response => {
+      // Se o content script não conseguir abrir (ex: sendMessage falhar por ausência do background.js), tentamos via runtime.
+      if (chrome.runtime.lastError) {
+          window.open(chrome.runtime.getURL("options.html"));
+      }
   });
-  
-  // Adiciona o buffer atual se for autosave
-  if (isAutoSave === true && currentTextBuffer.trim() !== "") {
-    textContent += `[${getTimestamp()}] ${currentSpeaker}:\n${currentTextBuffer.trim()}\n\n`;
-  }
-
-  const blob = new Blob([textContent], { type: 'text/plain' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  
-  if (isAutoSave === true) {
-    a.download = `Meet_Transcript_AutoSave_${new Date().getHours()}h${new Date().getMinutes()}m.txt`;
-  } else {
-    a.download = `Meet_Transcript_Final_${new Date().getTime()}.txt`;
-  }
-  
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 // Initialize when the script loads

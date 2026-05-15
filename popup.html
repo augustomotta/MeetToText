@@ -5,44 +5,56 @@
   <title>Google Meet Transcriber</title>
   <style>
     body {
-      width: 250px;
+      width: 260px;
       font-family: 'Inter', sans-serif;
       margin: 0;
-      padding: 16px;
+      padding: 20px;
       background: #121212;
       color: #ffffff;
       text-align: center;
     }
     h2 {
       margin-top: 0;
-      font-size: 16px;
+      font-size: 18px;
       color: #4da6ff;
     }
     p {
       font-size: 13px;
-      line-height: 1.4;
+      line-height: 1.5;
       color: #bbbbbb;
+      margin-bottom: 20px;
     }
     .btn {
-      display: inline-block;
+      display: block;
       margin-top: 10px;
-      padding: 8px 16px;
-      background: #4da6ff;
-      color: #000;
+      padding: 10px 16px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
       text-decoration: none;
-      border-radius: 6px;
+      border-radius: 8px;
       font-weight: 600;
       font-size: 13px;
+      transition: all 0.2s;
     }
     .btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .btn-primary {
+      background: #4da6ff;
+      color: #000;
+    }
+    .btn-primary:hover {
       background: #3388ff;
     }
   </style>
 </head>
 <body>
   <h2>Meet Transcriber</h2>
-  <p>Esta extensão funciona diretamente dentro da página do Google Meet.</p>
-  <p>1. Entre numa reunião<br>2. Use a interface flutuante na tela para iniciar.<br>(As legendas ligarão automaticamente)</p>
-  <a href="https://meet.google.com" target="_blank" class="btn">Abrir Google Meet</a>
+  <p>Ative a extensão diretamente na tela do Google Meet durante a sua reunião.</p>
+  
+  <a href="#" id="btn-history" class="btn">Ver Histórico de Gravações</a>
+  <a href="https://meet.google.com" target="_blank" class="btn btn-primary">Abrir Google Meet</a>
+
+  <script src="popup.js"></script>
 </body>
 </html>
